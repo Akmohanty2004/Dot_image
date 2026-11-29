@@ -1,7 +1,7 @@
 /**
  * imageSampler.js
  * Full native 1:1 resolution sampler supporting responsive switching between:
- * - Desktop / Landscape (/kirti_vibes.jpg, 1024x576)
+ * - Desktop / Landscape (/kirti_vibes.jpg, 1120x576)
  * - Mobile / Portrait (/kirti_mobile.jpg, 576x1024)
  * Uses sub-pixel calibrated almond eye curves for super-realistic gaze tracking & blinking.
  */
@@ -99,12 +99,12 @@ export const IMAGE_PRESETS = {
   }
 };
 
-export function selectPresetForViewport(viewWidth, viewHeight) {
+export const selectPresetForViewport = (viewWidth, viewHeight) => {
   const aspect = viewWidth / Math.max(1, viewHeight);
   return aspect < 1.15 ? IMAGE_PRESETS.portrait : IMAGE_PRESETS.landscape;
-}
+};
 
-export function evalEyeSocketAtX(eye, px) {
+export const evalEyeSocketAtX = (eye, px) => {
   if (px < eye.x0 || px > eye.x1) return null;
   const u = (px - eye.x0) / (eye.x1 - eye.x0);
   const ut = eye.topSkew ? Math.pow(u, eye.topSkew) : u;
@@ -116,34 +116,24 @@ export function evalEyeSocketAtX(eye, px) {
   const yTop = yBase - eye.hTop * Math.pow(sinTop, 0.85);
   const yBot = yBase + eye.hBot * Math.pow(sinBot, 0.9);
   return { u, sinU, yTop, yBot };
-}
+};
 
-// 4x4 Bayer threshold matrix for stippled halftone texture matching the artwork
-const BAYER_4X4 = [
-  0 / 16,  8 / 16,  2 / 16, 10 / 16,
-  12 / 16, 4 / 16, 14 / 16,  6 / 16,
-  3 / 16, 11 / 16,  1 / 16,  9 / 16,
-  15 / 16, 7 / 16, 13 / 16,  5 / 16
-];
-
-function pixelHash(x, y) {
-  let n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+const pixelHash = (x, y) => {
+  const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
   return n - Math.floor(n);
-}
+};
 
-export function getStippleOffset(px, py) {
-  const h = pixelHash(px, py);
-  return h - 0.5;
-}
+const getStippleOffset = (px, py) => pixelHash(px, py) - 0.5;
 
-export function computeWorldMetrics(viewWidth, viewHeight, preset) {
+export const computeWorldMetrics = (viewWidth, viewHeight, preset) => {
   const { naturalW, naturalH, leftEye, rightEye } = preset;
   const frustumH = 466.3077; // 2 * 500 * tan(25 deg)
   const screenAspect = viewWidth / Math.max(1, viewHeight);
   const frustumW = frustumH * screenAspect;
   const imgAspect = naturalW / naturalH;
 
-  let worldW, worldH;
+  let worldW;
+  let worldH;
   let offsetX = 0;
 
   if (preset.key === 'landscape') {
@@ -182,9 +172,9 @@ export function computeWorldMetrics(viewWidth, viewHeight, preset) {
     leftEyeWorld: { x: toWorldX(leftEye.cx), y: toWorldY(leftEye.cy) },
     rightEyeWorld: { x: toWorldX(rightEye.cx), y: toWorldY(rightEye.cy) }
   };
-}
+};
 
-function getImagePixelData(imgElement) {
+const getImagePixelData = (imgElement) => {
   if (!imgElement) return null;
   const w = imgElement.naturalWidth || imgElement.width;
   const h = imgElement.naturalHeight || imgElement.height;
@@ -195,9 +185,9 @@ function getImagePixelData(imgElement) {
   const ctx = c.getContext('2d', { willReadFrequently: true });
   ctx.drawImage(imgElement, 0, 0, w, h);
   return { w, h, data: ctx.getImageData(0, 0, w, h).data };
-}
+};
 
-function sampleAlignedColorPixel(colorBuf, x, y, naturalW, naturalH, brightLum) {
+const sampleAlignedColorPixel = (colorBuf, x, y, naturalW, naturalH, brightLum) => {
   if (!colorBuf) return [brightLum, brightLum, brightLum];
   const cx = Math.min(colorBuf.w - 1, Math.max(0, Math.round((x / naturalW) * colorBuf.w)));
   const cy = Math.min(colorBuf.h - 1, Math.max(0, Math.round((y / naturalH) * colorBuf.h)));
@@ -215,9 +205,9 @@ function sampleAlignedColorPixel(colorBuf, x, y, naturalW, naturalH, brightLum) 
     Math.min(1.0, g * boost),
     Math.min(1.0, b * boost)
   ];
-}
+};
 
-export function sampleFullImage(imgElement, viewWidth, viewHeight, preset, colorImg = null) {
+export const sampleFullImage = (imgElement, viewWidth, viewHeight, preset, colorImg = null) => {
   const naturalW = imgElement.naturalWidth || preset.naturalW;
   const naturalH = imgElement.naturalHeight || preset.naturalH;
   preset.naturalW = naturalW;

@@ -144,7 +144,7 @@ const FRAGMENT_SHADER = `
   }
 `;
 
-function updateEyeColors(
+const updateEyeColors = (
   eyeData,
   leftGaze,
   rightGaze,
@@ -153,7 +153,7 @@ function updateEyeColors(
   rightSpec,
   leftColorMix = 0.0,
   rightColorMix = 0.0
-) {
+) => {
   const { count, colors, meta } = eyeData;
 
   for (let i = 0; i < count; i++) {
@@ -281,7 +281,7 @@ function updateEyeColors(
   }
 }
 
-export default function ParticleCanvas() {
+const ParticleCanvas = () => {
   const containerRef = useRef(null);
 
   useEffect(() => {
@@ -859,4 +859,6 @@ export default function ParticleCanvas() {
   }, []);
 
   return <div ref={containerRef} className="fixed inset-0 w-full h-full overflow-hidden bg-black" />;
-}
+};
+
+export default ParticleCanvas;
