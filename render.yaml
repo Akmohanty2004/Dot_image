@@ -1,9 +1,10 @@
 services:
   - type: web
-    name: just-vibes-dot-art
+    name: dot-image
     runtime: static
-    buildCommand: npm install && npm run build
-    staticPublishPath: ./dist
+    branch: main
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
     routes:
       - type: rewrite
         source: /*

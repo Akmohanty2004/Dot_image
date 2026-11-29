@@ -36,7 +36,9 @@ Open your browser at:
 
 ---
 
-## 🌐 Deployment (Render)
+## 🌐 Deployment (Render — Instant Load, Zero Sleep)
+
+> **Important:** Always deploy this project as a Render **Static Site** or **Blueprint** (NOT a Node **Web Service**). Free Render Web Services sleep after 15 minutes and display Render's *"Service Waking Up"* screen, whereas a **Static Site** serves `dist/` globally with instant opening and zero sleep delay.
 
 ### Option 1: Render Blueprint (Automatic via `render.yaml`)
 1. Go to **[dashboard.render.com](https://dashboard.render.com)** and click **New +** -> **Blueprint**.
@@ -44,14 +46,16 @@ Open your browser at:
 3. Render automatically reads [`render.yaml`](./render.yaml) and deploys it as a free global CDN **Static Site** with SPA rewrites and immutable asset caching.
 
 ### Option 2: Render Static Site (Manual Setup)
-1. Click **New +** -> **Static Site** on **[dashboard.render.com](https://dashboard.render.com)** and select your repository.
-2. Use these settings:
-   - **Build Command**: `npm install && npm run build`
+1. If you previously created a **Web Service**, delete it first so the name `dot-image` is free.
+2. Click **New +** -> **Static Site** on **[dashboard.render.com](https://dashboard.render.com)** and select **`Akmohanty2004/Dot_image`**.
+3. Use these settings:
+   - **Name**: `dot-image`
+   - **Build Command**: `npm ci && npm run build`
    - **Publish Directory**: `dist`
-3. Under **Redirects/Rewrites**, add a **Rewrite** rule:
+4. Under **Redirects/Rewrites**, add a **Rewrite** rule:
    - **Source**: `/*`
    - **Destination**: `/index.html`
-4. Click **Create Static Site**!
+5. Click **Create Static Site**! Your page will open directly without any waking-up wait screen.
 
 ### Option 3: Vercel / Netlify
 - **Vercel**: Import the GitHub repository on **[vercel.com](https://vercel.com)** with default Vite settings (`dist`).
