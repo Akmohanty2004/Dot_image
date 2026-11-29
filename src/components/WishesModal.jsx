@@ -2,6 +2,32 @@ import React, { useState, useEffect } from 'react';
 import { X, Heart, Send, Sparkles, MessageCircleHeart } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
+const STORAGE_KEY = 'ashis_kirti_wishes';
+
+const INITIAL_WISHES = [
+  {
+    id: '1',
+    name: 'Best Friend',
+    message: 'Ashis & Kirti, you two are the most adorable couple ever! Keep smiling always! ❤️✨',
+    emoji: '💖',
+    createdAt: new Date().toISOString()
+  },
+  {
+    id: '2',
+    name: 'Family',
+    message: 'May your bond grow stronger and more joyful with every passing day! 🥂🌹',
+    emoji: '✨',
+    createdAt: new Date().toISOString()
+  },
+  {
+    id: '3',
+    name: 'Well Wisher',
+    message: 'Two hearts beating as one. Wishing you a lifetime of love and happiness! 💍🕊️',
+    emoji: '❤️',
+    createdAt: new Date().toISOString()
+  }
+];
+
 export default function WishesModal({ isOpen, onClose }) {
   const [wishes, setWishes] = useState([]);
   const [name, setName] = useState('');
@@ -12,25 +38,22 @@ export default function WishesModal({ isOpen, onClose }) {
 
   const emojis = ['❤️', '💖', '✨', '🌹', '🥂', '💍', '🕊️', '👑'];
 
+  // Load from localStorage or initialize with defaults
   useEffect(() => {
-    if (isOpen) {
-      fetchWishes();
-    }
-  }, [isOpen]);
-
-  const fetchWishes = async () => {
     try {
-      const res = await fetch('/api/wishes');
-      if (res.ok) {
-        const data = await res.json();
-        setWishes(data);
+      const stored = localStorage.getItem(STORAGE_KEY);
+      if (stored) {
+        setWishes(JSON.parse(stored));
+      } else {
+        setWishes(INITIAL_WISHES);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(INITIAL_WISHES));
       }
-    } catch (err) {
-      console.log('Using local fallback wishes:', err);
+    } catch {
+      setWishes(INITIAL_WISHES);
     }
-  };
+  }, []);
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = (e) => {
     e.preventDefault();
     if (!message.trim()) {
       setError('Please write a sweet message!');
@@ -39,42 +62,32 @@ export default function WishesModal({ isOpen, onClose }) {
     setError('');
     setIsSubmitting(true);
 
-    try {
-      const res = await fetch('/api/wishes', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, message, emoji })
-      });
+    const newWish = {
+      id: Date.now().toString(),
+      name: name.trim() || 'Well Wisher',
+      message: message.trim(),
+      emoji: emoji || '❤️',
+      createdAt: new Date().toISOString()
+    };
 
-      if (res.ok) {
-        const newWish = await res.json();
-        setWishes((prev) => [newWish, ...prev]);
-        setMessage('');
-        setName('');
-        confetti({
-          particleCount: 50,
-          spread: 80,
-          origin: { y: 0.6 },
-          colors: ['#ff4d79', '#ffd700', '#ffffff']
-        });
-      } else {
-        setError('Failed to submit message.');
-      }
+    const updated = [newWish, ...wishes];
+    setWishes(updated);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
     } catch (err) {
-      // Local fallback
-      const fallbackWish = {
-        _id: Date.now().toString(),
-        name: name.trim() || 'Well Wisher',
-        message: message.trim(),
-        emoji,
-        createdAt: new Date()
-      };
-      setWishes((prev) => [fallbackWish, ...prev]);
-      setMessage('');
-      setName('');
-    } finally {
-      setIsSubmitting(false);
+      console.warn('Could not save to localStorage', err);
     }
+
+    setMessage('');
+    setName('');
+    setIsSubmitting(false);
+
+    confetti({
+      particleCount: 50,
+      spread: 80,
+      origin: { y: 0.6 },
+      colors: ['#ff4d79', '#ffd700', '#ffffff']
+    });
   };
 
   if (!isOpen) return null;
@@ -105,29 +118,23 @@ export default function WishesModal({ isOpen, onClose }) {
 
         {/* Wishes List */}
         <div className="flex-1 overflow-y-auto py-4 space-y-3 pr-1">
-          {wishes.length === 0 ? (
-            <p className="text-center text-sm text-gray-500 py-8">
-              Be the first to leave a wish for Ashis & Kirti! 💕
-            </p>
-          ) : (
-            wishes.map((w) => (
-              <div
-                key={w._id}
-                className="p-3.5 rounded-2xl bg-white/[0.04] border border-white/5 hover:border-pink-500/30 transition-all flex flex-col gap-1.5"
-              >
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-pink-300 flex items-center gap-1.5">
-                    <span>{w.emoji}</span>
-                    <span>{w.name}</span>
-                  </span>
-                  <span className="text-[10px] text-gray-500">
-                    {new Date(w.createdAt).toLocaleDateString()}
-                  </span>
-                </div>
-                <p className="text-sm text-gray-200 leading-relaxed">{w.message}</p>
+          {wishes.map((w) => (
+            <div
+              key={w.id}
+              className="p-3.5 rounded-2xl bg-white/[0.04] border border-white/5 hover:border-pink-500/30 transition-all flex flex-col gap-1.5"
+            >
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-pink-300 flex items-center gap-1.5">
+                  <span>{w.emoji}</span>
+                  <span>{w.name}</span>
+                </span>
+                <span className="text-[10px] text-gray-500">
+                  {new Date(w.createdAt).toLocaleDateString()}
+                </span>
               </div>
-            ))
-          )}
+              <p className="text-sm text-gray-200 leading-relaxed">{w.message}</p>
+            </div>
+          ))}
         </div>
 
         {/* Input Form */}
