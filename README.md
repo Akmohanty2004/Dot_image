@@ -36,18 +36,23 @@ Open your browser at:
 
 ---
 
-## 🌐 Deployment (Vercel / Netlify)
+## 🌐 Deployment (Render)
 
-### Option 1: Vercel
-1. Push this repository to GitHub:
-   ```bash
-   git add .
-   git commit -m "Update 3D dot art"
-   git push
-   ```
-2. Go to **[vercel.com](https://vercel.com)** and click **"Add New Project"**.
-3. Import this repository and click **Deploy** (standard Vite defaults work out of the box, giving a live URL such as `https://dot-image.vercel.app`).
+### Option 1: Render Blueprint (Automatic via `render.yaml`)
+1. Go to **[dashboard.render.com](https://dashboard.render.com)** and click **New +** -> **Blueprint**.
+2. Connect the **`Akmohanty2004/Dot_image`** GitHub repository (`main` branch).
+3. Render automatically reads [`render.yaml`](./render.yaml) and deploys it as a free global CDN **Static Site** with SPA rewrites and immutable asset caching.
 
-### Option 2: Netlify
-1. Run `npm run build`.
-2. Drag and drop the generated `dist` folder onto **[app.netlify.com/drop](https://app.netlify.com/drop)**.
+### Option 2: Render Static Site (Manual Setup)
+1. Click **New +** -> **Static Site** on **[dashboard.render.com](https://dashboard.render.com)** and select your repository.
+2. Use these settings:
+   - **Build Command**: `npm install && npm run build`
+   - **Publish Directory**: `dist`
+3. Under **Redirects/Rewrites**, add a **Rewrite** rule:
+   - **Source**: `/*`
+   - **Destination**: `/index.html`
+4. Click **Create Static Site**!
+
+### Option 3: Vercel / Netlify
+- **Vercel**: Import the GitHub repository on **[vercel.com](https://vercel.com)** with default Vite settings (`dist`).
+- **Netlify**: Run `npm run build` and drag the `dist` folder onto **[app.netlify.com/drop](https://app.netlify.com/drop)**.
