@@ -1,111 +1,123 @@
 /**
  * imageSampler.js
  * Samples pixel colors and positions from an image to construct a 3D point cloud.
- * Also generates alternative target formations (e.g. "Ashis & Kirti" text and 3D Heart shape).
+ * Supports caching so switching between story slides is silky smooth.
  */
 
-export function sampleImagePixels(imgElement, maxDimension = 260, step = 1) {
+const sampleCache = new Map();
+
+export function sampleImagePixels(imgElement, totalTargetPoints = 50000, isMobile = false) {
+  const cacheKey = `${imgElement.src}_${totalTargetPoints}_${isMobile}`;
+  if (sampleCache.has(cacheKey)) {
+    return sampleCache.get(cacheKey);
+  }
+
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
 
-  let width = imgElement.naturalWidth || imgElement.width || 400;
-  let height = imgElement.naturalHeight || imgElement.height || 300;
+  const naturalW = imgElement.naturalWidth || imgElement.width || 400;
+  const naturalH = imgElement.naturalHeight || imgElement.height || 400;
+  const aspect = naturalW / naturalH;
 
-  // Scale down to maintain high performance and sharp density (~40,000 - 65,000 points)
-  const aspect = width / height;
-  if (width > height) {
-    if (width > maxDimension) {
-      width = maxDimension;
-      height = Math.round(width / aspect);
-    }
-  } else {
-    if (height > maxDimension) {
-      height = maxDimension;
-      width = Math.round(height * aspect);
-    }
+  // Compute sample canvas dimensions to get close to totalTargetPoints
+  // width * height ~= totalTargetPoints
+  let sampleW = Math.round(Math.sqrt(totalTargetPoints * aspect));
+  let sampleH = Math.round(sampleW / aspect);
+
+  // Clamp limits for crispness and performance
+  if (sampleW > 300) {
+    sampleW = 300;
+    sampleH = Math.round(sampleW / aspect);
+  }
+  if (sampleH > 320) {
+    sampleH = 320;
+    sampleW = Math.round(sampleH * aspect);
   }
 
-  canvas.width = width;
-  canvas.height = height;
+  canvas.width = sampleW;
+  canvas.height = sampleH;
+  ctx.drawImage(imgElement, 0, 0, sampleW, sampleH);
 
-  // Draw image to canvas
-  ctx.drawImage(imgElement, 0, 0, width, height);
-
-  const imgData = ctx.getImageData(0, 0, width, height);
-  const data = imgData.data;
+  const imgData = ctx.getImageData(0, 0, sampleW, sampleH).data;
 
   const positions = [];
   const targetPositions = [];
   const colors = [];
-  const originalColors = [];
-  const delays = [];
-  const sizes = [];
 
-  const scaleFactor = 1.6; // World space scaling
-  const halfW = (width * scaleFactor) / 2;
-  const halfH = (height * scaleFactor) / 2;
+  // World space sizing: adjust for mobile vs desktop
+  // Base height in 3D scene
+  const baseSize = isMobile ? 320 : 380;
+  let worldW, worldH;
+
+  if (aspect >= 1) {
+    // Landscape
+    worldW = baseSize * (isMobile ? 1.05 : 1.25);
+    worldH = worldW / aspect;
+  } else {
+    // Portrait
+    worldH = baseSize * (isMobile ? 1.05 : 1.15);
+    worldW = worldH * aspect;
+  }
+
+  const halfW = worldW / 2;
+  const halfH = worldH / 2;
 
   let count = 0;
 
-  for (let y = 0; y < height; y += step) {
-    for (let x = 0; x < width; x += step) {
-      const idx = (y * width + x) * 4;
-      const r = data[idx] / 255.0;
-      const g = data[idx + 1] / 255.0;
-      const b = data[idx + 2] / 255.0;
-      const a = data[idx + 3] / 255.0;
+  for (let y = 0; y < sampleH; y++) {
+    for (let x = 0; x < sampleW; x++) {
+      const idx = (y * sampleW + x) * 4;
+      const r = imgData[idx] / 255.0;
+      const g = imgData[idx + 1] / 255.0;
+      const b = imgData[idx + 2] / 255.0;
+      const a = imgData[idx + 3] / 255.0;
 
-      // Skip fully transparent pixels
       if (a < 0.1) continue;
 
-      // Calculate luminance for subtle 3D embossed depth
+      // Luminance for 3D relief contour
       const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-      const zTarget = (lum - 0.5) * 24.0; // 3D contour based on brightness
+      const targetZ = (lum - 0.5) * (isMobile ? 18.0 : 26.0);
 
-      // Target position in 2D/3D photo plane (Y inverted for WebGL)
-      const targetX = x * scaleFactor - halfW;
-      const targetY = -(y * scaleFactor - halfH);
-      const targetZ = zTarget;
+      // Centered 3D coordinates (Y inverted for Three.js)
+      const targetX = (x / sampleW) * worldW - halfW;
+      const targetY = -((y / sampleH) * worldH - halfH);
 
-      // Initial scatter position (scattered far in 3D space from all directions)
+      // Random scattered origin (deep space)
       const angle = Math.random() * Math.PI * 2;
-      const radius = 400 + Math.random() * 800;
-      const scatterX = Math.cos(angle) * radius + (Math.random() - 0.5) * 500;
-      const scatterY = Math.sin(angle) * radius + (Math.random() - 0.5) * 500;
-      const scatterZ = (Math.random() - 0.5) * 1000 + 300;
+      const dist = 400 + Math.random() * 800;
+      const scatterX = Math.cos(angle) * dist + (Math.random() - 0.5) * 400;
+      const scatterY = Math.sin(angle) * dist + (Math.random() - 0.5) * 400;
+      const scatterZ = (Math.random() - 0.5) * 1200 + 350;
 
       positions.push(scatterX, scatterY, scatterZ);
       targetPositions.push(targetX, targetY, targetZ);
       colors.push(r, g, b);
-      originalColors.push(r, g, b);
-      delays.push(Math.random());
-      sizes.push(1.5 + lum * 1.2);
-
       count++;
     }
   }
 
-  return {
+  const result = {
     count,
-    width,
-    height,
+    sampleW,
+    sampleH,
+    aspect,
     positions: new Float32Array(positions),
     targetPositions: new Float32Array(targetPositions),
-    colors: new Float32Array(colors),
-    originalColors: new Float32Array(originalColors),
-    delays: new Float32Array(delays),
-    sizes: new Float32Array(sizes)
+    colors: new Float32Array(colors)
   };
+
+  sampleCache.set(cacheKey, result);
+  return result;
 }
 
 /**
  * Generate 3D Text particle coordinates for "Ashis & Kirti ❤️"
  */
-export function sampleTextPixels(totalCount, text = 'Ashis & Kirti') {
+export function sampleTextPixels(totalCount, isMobile = false) {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
-  const w = 600;
-  const h = 300;
+  const w = isMobile ? 480 : 640;
+  const h = isMobile ? 260 : 320;
   canvas.width = w;
   canvas.height = h;
 
@@ -115,13 +127,13 @@ export function sampleTextPixels(totalCount, text = 'Ashis & Kirti') {
   ctx.fillStyle = '#ffffff';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  
+
   // Line 1: Ashis & Kirti
-  ctx.font = 'bold 54px "Cinzel Decorative", serif, sans-serif';
+  ctx.font = `bold ${isMobile ? 42 : 58}px "Cinzel Decorative", serif, sans-serif`;
   ctx.fillText('Ashis & Kirti', w / 2, h / 2 - 35);
 
   // Line 2: Together Forever ❤️
-  ctx.font = 'italic 34px "Great Vibes", cursive, serif';
+  ctx.font = `italic ${isMobile ? 28 : 38}px "Great Vibes", cursive, serif`;
   ctx.fillText('Together Forever ❤️', w / 2, h / 2 + 45);
 
   const imgData = ctx.getImageData(0, 0, w, h).data;
@@ -132,8 +144,8 @@ export function sampleTextPixels(totalCount, text = 'Ashis & Kirti') {
       const idx = (y * w + x) * 4;
       if (imgData[idx] > 120) {
         textPoints.push({
-          x: (x - w / 2) * 1.5,
-          y: -(y - h / 2) * 1.5,
+          x: (x - w / 2) * (isMobile ? 0.9 : 1.2),
+          y: -(y - h / 2) * (isMobile ? 0.9 : 1.2),
           z: (Math.random() - 0.5) * 20
         });
       }
@@ -156,17 +168,15 @@ export function sampleTextPixels(totalCount, text = 'Ashis & Kirti') {
 /**
  * Generate 3D Heart coordinates
  */
-export function sampleHeartPixels(totalCount) {
+export function sampleHeartPixels(totalCount, isMobile = false) {
   const result = new Float32Array(totalCount * 3);
+  const baseScale = isMobile ? 10.0 : 13.5;
+
   for (let i = 0; i < totalCount; i++) {
-    // Mathematical 3D Parametric Heart
     const t = Math.PI * 2 * Math.random();
-    const u = Math.PI * (Math.random() - 0.5);
-    
-    // Heart 2D equation scaled to 3D
     const sinT = Math.sin(t);
     const cosT = Math.cos(t);
-    const scale = 14.0 * (0.4 + Math.random() * 0.6);
+    const scale = baseScale * (0.4 + Math.random() * 0.6);
 
     const x = 16 * Math.pow(sinT, 3) * scale;
     const y = (13 * cosT - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) * scale;

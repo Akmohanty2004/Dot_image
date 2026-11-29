@@ -8,28 +8,29 @@ function createCircleTexture() {
   canvas.width = 64;
   canvas.height = 64;
   const ctx = canvas.getContext('2d');
-  
+
   const gradient = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
   gradient.addColorStop(0, 'rgba(255, 255, 255, 1)');
-  gradient.addColorStop(0.4, 'rgba(255, 255, 255, 0.95)');
-  gradient.addColorStop(0.85, 'rgba(255, 255, 255, 0.4)');
+  gradient.addColorStop(0.35, 'rgba(255, 255, 255, 0.95)');
+  gradient.addColorStop(0.8, 'rgba(255, 255, 255, 0.45)');
   gradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
-  
+
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, 64, 64);
   return new THREE.CanvasTexture(canvas);
 }
 
 export default function ParticleCanvas({
-  activeShape, // 'photo' | 'text' | 'heart' | 'disperse'
-  particleSize,
-  isAutoRotating,
-  customImageUrl,
-  onProgress,
+  imageUrl,
+  activeShape = 'photo', // 'photo' | 'text' | 'heart' | 'disperse'
+  particleSize = 2.4,
+  isAutoRotating = false,
   onAssembled
 }) {
   const containerRef = useRef(null);
-  const stateRef = useRef({
+  const [loading, setLoading] = useState(true);
+
+  const engineRef = useRef({
     scene: null,
     camera: null,
     renderer: null,
@@ -38,45 +39,35 @@ export default function ParticleCanvas({
     material: null,
     currentPos: null,
     targetPos: null,
-    photoPos: null,
-    textPos: null,
-    heartPos: null,
-    scatterPos: null,
-    colors: null,
-    photoColors: null,
-    textColors: null,
-    heartColors: null,
+    targetColors: null,
     velocities: null,
-    originalTargets: null,
+    textPos: null,
+    textColors: null,
+    heartPos: null,
+    heartColors: null,
+    scatterPos: null,
     mouse: new THREE.Vector2(9999, 9999),
     targetRotation: new THREE.Vector2(0, 0),
     currentRotation: new THREE.Vector2(0, 0),
     mouseWorldPos: new THREE.Vector3(9999, 9999, 0),
-    isHovered: false,
     pointCount: 0,
-    aspect: 1,
     time: 0,
-    animationProgress: 0,
-    isTransitioning: true
+    isTransitioning: true,
+    initialized: false
   });
 
-  const [loading, setLoading] = useState(true);
-
-  // Initialize Three.js Scene and Load Image
-  const initEngine = useCallback((imageUrl) => {
-    if (!containerRef.current) return;
-    setLoading(true);
-
+  // 1. Initialize Three.js scene once
+  useEffect(() => {
     const container = containerRef.current;
+    if (!container) return;
+
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
 
-    // 1. Scene & Camera
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(50, width / height, 1, 5000);
+    const camera = new THREE.PerspectiveCamera(50, width / height, 1, 4000);
     camera.position.set(0, 0, 520);
 
-    // 2. Renderer
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
       alpha: true,
@@ -85,175 +76,153 @@ export default function ParticleCanvas({
     renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
-    // Clear previous canvas
     while (container.firstChild) {
       container.removeChild(container.firstChild);
     }
     container.appendChild(renderer.domElement);
 
-    // 3. Load Image
-    const img = new Image();
-    img.crossOrigin = 'Anonymous';
-    img.src = imageUrl || '/couple.jpg';
+    const circleTexture = createCircleTexture();
+    const material = new THREE.PointsMaterial({
+      size: particleSize,
+      vertexColors: true,
+      map: circleTexture,
+      transparent: true,
+      opacity: 0.95,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
 
-    img.onload = () => {
-      // High sample resolution for crisp face details: 260px width
-      const sampleData = sampleImagePixels(img, 260, 1);
-      const count = sampleData.count;
-
-      // Secondary target positions: "Ashis & Kirti" Text & 3D Heart
-      const textPos = sampleTextPixels(count, 'Ashis & Kirti');
-      const heartPos = sampleHeartPixels(count);
-
-      // Colors for text/heart: Glowing romantic gradient (pink / gold / coral)
-      const textColors = new Float32Array(count * 3);
-      const heartColors = new Float32Array(count * 3);
-
-      for (let i = 0; i < count; i++) {
-        // Text colors: gold/champagne & rose gold
-        const ratio = (i % 200) / 200;
-        textColors[i * 3] = 1.0;
-        textColors[i * 3 + 1] = 0.75 + ratio * 0.2;
-        textColors[i * 3 + 2] = 0.4 + ratio * 0.4;
-
-        // Heart colors: vibrant ruby / crimson & neon pink
-        heartColors[i * 3] = 1.0;
-        heartColors[i * 3 + 1] = 0.2 + (i % 50) / 100;
-        heartColors[i * 3 + 2] = 0.45 + (i % 80) / 160;
-      }
-
-      // Geometry setup
-      const geometry = new THREE.BufferGeometry();
-      const currentPos = new Float32Array(sampleData.positions); // Start at scatter positions
-      const colors = new Float32Array(sampleData.originalColors);
-      const velocities = new Float32Array(count * 3); // For interactive physics spring dynamics
-
-      geometry.setAttribute('position', new THREE.BufferAttribute(currentPos, 3));
-      geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-
-      // Material
-      const circleTexture = createCircleTexture();
-      const material = new THREE.PointsMaterial({
-        size: particleSize || 2.4,
-        vertexColors: true,
-        map: circleTexture,
-        transparent: true,
-        opacity: 0.96,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false
-      });
-
-      const points = new THREE.Points(geometry, material);
-      scene.add(points);
-
-      // Save state references
-      stateRef.current = {
-        scene,
-        camera,
-        renderer,
-        points,
-        geometry,
-        material,
-        currentPos,
-        targetPos: new Float32Array(sampleData.targetPositions), // Default target: photo
-        originalTargets: new Float32Array(sampleData.targetPositions),
-        photoPos: new Float32Array(sampleData.targetPositions),
-        textPos,
-        heartPos,
-        scatterPos: new Float32Array(sampleData.positions),
-        colors,
-        photoColors: new Float32Array(sampleData.originalColors),
-        textColors,
-        heartColors,
-        velocities,
-        mouse: new THREE.Vector2(9999, 9999),
-        targetRotation: new THREE.Vector2(0, 0),
-        currentRotation: new THREE.Vector2(0, 0),
-        mouseWorldPos: new THREE.Vector3(9999, 9999, 0),
-        isHovered: false,
-        pointCount: count,
-        aspect: width / height,
-        time: 0,
-        animationProgress: 0,
-        isTransitioning: true
-      };
-
-      setLoading(false);
-      if (onProgress) onProgress(100);
-    };
-
-    img.onerror = () => {
-      console.error('Failed to load image at', imageUrl);
-      setLoading(false);
-    };
-  }, [particleSize, onProgress]);
-
-  // Handle shape switching ('photo' | 'text' | 'heart' | 'disperse')
-  useEffect(() => {
-    const s = stateRef.current;
-    if (!s.points || !s.geometry) return;
-
-    let targetArray;
-    let targetColorArray;
-
-    switch (activeShape) {
-      case 'text':
-        targetArray = s.textPos;
-        targetColorArray = s.textColors;
-        break;
-      case 'heart':
-        targetArray = s.heartPos;
-        targetColorArray = s.heartColors;
-        break;
-      case 'disperse':
-        targetArray = s.scatterPos;
-        targetColorArray = s.photoColors;
-        break;
-      case 'photo':
-      default:
-        targetArray = s.photoPos;
-        targetColorArray = s.photoColors;
-        break;
-    }
-
-    if (targetArray) {
-      s.targetPos.set(targetArray);
-      s.originalTargets.set(targetArray);
-      s.isTransitioning = true;
-      s.animationProgress = 0;
-    }
-  }, [activeShape]);
-
-  // Update particle size dynamically
-  useEffect(() => {
-    if (stateRef.current.material) {
-      stateRef.current.material.size = particleSize;
-    }
-  }, [particleSize]);
-
-  // Initial mount & custom image change
-  useEffect(() => {
-    initEngine(customImageUrl || '/couple.jpg');
+    engineRef.current.scene = scene;
+    engineRef.current.camera = camera;
+    engineRef.current.renderer = renderer;
+    engineRef.current.material = material;
 
     const handleResize = () => {
       if (!containerRef.current) return;
       const w = containerRef.current.clientWidth || window.innerWidth;
       const h = containerRef.current.clientHeight || window.innerHeight;
-      const s = stateRef.current;
-      if (s.camera && s.renderer) {
-        s.camera.aspect = w / h;
-        s.camera.updateProjectionMatrix();
-        s.renderer.setSize(w, h);
+      const eng = engineRef.current;
+      if (eng.camera && eng.renderer) {
+        eng.camera.aspect = w / h;
+        eng.camera.updateProjectionMatrix();
+        eng.renderer.setSize(w, h);
       }
     };
 
     window.addEventListener('resize', handleResize);
+
     return () => {
       window.removeEventListener('resize', handleResize);
+      renderer.dispose();
     };
-  }, [customImageUrl, initEngine]);
+  }, []);
 
-  // Mouse & Touch Tracking
+  // 2. Load and morph to current imageUrl
+  const loadNewImage = useCallback((url) => {
+    setLoading(true);
+    const isMobile = window.innerWidth < 640;
+    const TARGET_POINTS = isMobile ? 42000 : 54000;
+
+    const img = new Image();
+    img.crossOrigin = 'Anonymous';
+    img.src = url;
+
+    img.onload = () => {
+      const eng = engineRef.current;
+      if (!eng.scene) return;
+
+      const sample = sampleImagePixels(img, TARGET_POINTS, isMobile);
+      const count = sample.count;
+
+      // Text & Heart coordinates
+      const textPos = sampleTextPixels(count, isMobile);
+      const heartPos = sampleHeartPixels(count, isMobile);
+
+      const textColors = new Float32Array(count * 3);
+      const heartColors = new Float32Array(count * 3);
+
+      for (let i = 0; i < count; i++) {
+        const ratio = (i % 200) / 200;
+        textColors[i * 3] = 1.0;
+        textColors[i * 3 + 1] = 0.78 + ratio * 0.18;
+        textColors[i * 3 + 2] = 0.45 + ratio * 0.35;
+
+        heartColors[i * 3] = 1.0;
+        heartColors[i * 3 + 1] = 0.15 + (i % 60) / 100;
+        heartColors[i * 3 + 2] = 0.4 + (i % 80) / 160;
+      }
+
+      if (!eng.initialized || !eng.points || eng.pointCount !== count) {
+        // Initial setup or different point count
+        if (eng.points) eng.scene.remove(eng.points);
+
+        const geometry = new THREE.BufferGeometry();
+        const initialPositions = new Float32Array(sample.positions);
+        const initialColors = new Float32Array(sample.colors);
+        const velocities = new Float32Array(count * 3);
+
+        geometry.setAttribute('position', new THREE.BufferAttribute(initialPositions, 3));
+        geometry.setAttribute('color', new THREE.BufferAttribute(initialColors, 3));
+
+        const points = new THREE.Points(geometry, eng.material);
+        eng.scene.add(points);
+
+        eng.points = points;
+        eng.geometry = geometry;
+        eng.currentPos = initialPositions;
+        eng.targetPos = new Float32Array(sample.targetPositions);
+        eng.targetColors = new Float32Array(sample.colors);
+        eng.scatterPos = new Float32Array(sample.positions);
+        eng.velocities = velocities;
+        eng.pointCount = count;
+        eng.textPos = textPos;
+        eng.textColors = textColors;
+        eng.heartPos = heartPos;
+        eng.heartColors = heartColors;
+        eng.initialized = true;
+      } else {
+        // Smooth morphing to new photo!
+        eng.targetPos = new Float32Array(sample.targetPositions);
+        eng.targetColors = new Float32Array(sample.colors);
+        eng.textPos = textPos;
+        eng.textColors = textColors;
+        eng.heartPos = heartPos;
+        eng.heartColors = heartColors;
+
+        // Give existing particles an energetic transition wave
+        for (let i = 0; i < count; i++) {
+          const i3 = i * 3;
+          eng.velocities[i3] += (Math.random() - 0.5) * 8;
+          eng.velocities[i3 + 1] += (Math.random() - 0.5) * 8;
+          eng.velocities[i3 + 2] += (Math.random() - 0.5) * 12;
+        }
+      }
+
+      eng.isTransitioning = true;
+      setLoading(false);
+    };
+
+    img.onerror = () => {
+      console.error('Error loading image', url);
+      setLoading(false);
+    };
+  }, []);
+
+  // Trigger loading when imageUrl changes
+  useEffect(() => {
+    if (imageUrl) {
+      loadNewImage(imageUrl);
+    }
+  }, [imageUrl, loadNewImage]);
+
+  // Adjust particle size
+  useEffect(() => {
+    if (engineRef.current.material) {
+      engineRef.current.material.size = particleSize;
+    }
+  }, [particleSize]);
+
+  // Mouse / Touch Interactivity
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -263,30 +232,27 @@ export default function ParticleCanvas({
       const x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       const y = -(((e.clientY - rect.top) / rect.height) * 2 - 1);
 
-      const s = stateRef.current;
-      s.mouse.set(x, y);
-      s.isHovered = true;
+      const eng = engineRef.current;
+      eng.mouse.set(x, y);
 
       // 3D Parallax tilt
-      s.targetRotation.x = y * 0.28;
-      s.targetRotation.y = x * 0.38;
+      eng.targetRotation.x = y * 0.25;
+      eng.targetRotation.y = x * 0.35;
 
-      // Project mouse into 3D world space at z = 0
-      if (s.camera) {
+      if (eng.camera) {
         const vector = new THREE.Vector3(x, y, 0.5);
-        vector.unproject(s.camera);
-        const dir = vector.sub(s.camera.position).normalize();
-        const distance = -s.camera.position.z / dir.z;
-        const pos = s.camera.position.clone().add(dir.multiplyScalar(distance));
-        s.mouseWorldPos.copy(pos);
+        vector.unproject(eng.camera);
+        const dir = vector.sub(eng.camera.position).normalize();
+        const distance = -eng.camera.position.z / dir.z;
+        const pos = eng.camera.position.clone().add(dir.multiplyScalar(distance));
+        eng.mouseWorldPos.copy(pos);
       }
     };
 
     const handlePointerLeave = () => {
-      const s = stateRef.current;
-      s.isHovered = false;
-      s.mouseWorldPos.set(9999, 9999, 0);
-      s.targetRotation.set(0, 0);
+      const eng = engineRef.current;
+      eng.mouseWorldPos.set(9999, 9999, 0);
+      eng.targetRotation.set(0, 0);
     };
 
     container.addEventListener('pointermove', handlePointerMove);
@@ -298,76 +264,79 @@ export default function ParticleCanvas({
     };
   }, []);
 
-  // Main 60FPS WebGL Render Loop with GPU spring physics & flight interpolation
+  // Render & Animation Loop (60 FPS)
   useEffect(() => {
     let animId;
 
     const animate = () => {
       animId = requestAnimationFrame(animate);
-      const s = stateRef.current;
-      if (!s.points || !s.geometry) return;
+      const eng = engineRef.current;
+      if (!eng.points || !eng.geometry) return;
 
-      s.time += 0.015;
+      eng.time += 0.015;
 
-      // Smooth camera / mesh rotation
+      // 3D Rotation
       if (isAutoRotating) {
-        s.points.rotation.y += 0.003;
-        s.points.rotation.x = Math.sin(s.time * 0.5) * 0.05;
+        eng.points.rotation.y += 0.003;
+        eng.points.rotation.x = Math.sin(eng.time * 0.5) * 0.04;
       } else {
-        s.currentRotation.x += (s.targetRotation.x - s.currentRotation.x) * 0.08;
-        s.currentRotation.y += (s.targetRotation.y - s.currentRotation.y) * 0.08;
-        s.points.rotation.x = s.currentRotation.x;
-        s.points.rotation.y = s.currentRotation.y;
+        eng.currentRotation.x += (eng.targetRotation.x - eng.currentRotation.x) * 0.08;
+        eng.currentRotation.y += (eng.targetRotation.y - eng.currentRotation.y) * 0.08;
+        eng.points.rotation.x = eng.currentRotation.x;
+        eng.points.rotation.y = eng.currentRotation.y;
       }
 
-      const posAttr = s.geometry.attributes.position;
-      const colorAttr = s.geometry.attributes.color;
+      const posAttr = eng.geometry.attributes.position;
+      const colorAttr = eng.geometry.attributes.color;
       const posArray = posAttr.array;
       const colorArray = colorAttr.array;
-      const targetPos = s.targetPos;
-      const origTarget = s.originalTargets;
-      const velocities = s.velocities;
-      const mousePos = s.mouseWorldPos;
+      const velocities = eng.velocities;
+      const mousePos = eng.mouseWorldPos;
 
-      const repulsionRadius = 65; // Radius of interactive mouse wave
-      const repulsionStrength = 22;
-      const springFactor = 0.08;
+      // Determine active target buffer
+      let targetPosBuffer = eng.targetPos;
+      let targetColorBuffer = eng.targetColors;
+
+      if (activeShape === 'text' && eng.textPos) {
+        targetPosBuffer = eng.textPos;
+        targetColorBuffer = eng.textColors;
+      } else if (activeShape === 'heart' && eng.heartPos) {
+        targetPosBuffer = eng.heartPos;
+        targetColorBuffer = eng.heartColors;
+      } else if (activeShape === 'disperse' && eng.scatterPos) {
+        targetPosBuffer = eng.scatterPos;
+      }
+
+      if (!targetPosBuffer) return;
+
+      const repulsionRadius = 60;
+      const repulsionStrength = 20;
       const damping = 0.86;
-      const easeSpeed = s.isTransitioning ? 0.045 : 0.07;
+      const easeSpeed = eng.isTransitioning ? 0.048 : 0.07;
+      let maxDelta = 0;
 
-      let maxDistFromTarget = 0;
-
-      // Color target selection
-      let targetColor;
-      if (activeShape === 'text') targetColor = s.textColors;
-      else if (activeShape === 'heart') targetColor = s.heartColors;
-      else targetColor = s.photoColors;
-
-      for (let i = 0; i < s.pointCount; i++) {
+      for (let i = 0; i < eng.pointCount; i++) {
         const i3 = i * 3;
 
-        // Current particle position
         let px = posArray[i3];
         let py = posArray[i3 + 1];
         let pz = posArray[i3 + 2];
 
-        // Base target position
-        let tx = targetPos[i3];
-        let ty = targetPos[i3 + 1];
-        let tz = targetPos[i3 + 2];
+        let tx = targetPosBuffer[i3];
+        let ty = targetPosBuffer[i3 + 1];
+        let tz = targetPosBuffer[i3 + 2];
 
-        // Add subtle living breath motion when assembled in photo mode
-        if (activeShape === 'photo' && !s.isTransitioning) {
-          tz += Math.sin(s.time * 1.5 + px * 0.02 + py * 0.02) * 2.2;
+        // Living breath effect
+        if (activeShape === 'photo' && !eng.isTransitioning) {
+          tz += Math.sin(eng.time * 1.8 + px * 0.02 + py * 0.02) * 1.8;
         } else if (activeShape === 'heart') {
-          // Heart pulse
-          const pulse = Math.sin(s.time * 4) * 0.08;
+          const pulse = Math.sin(eng.time * 4) * 0.08;
           tx *= 1 + pulse;
           ty *= 1 + pulse;
           tz *= 1 + pulse;
         }
 
-        // --- Mouse / Touch Repulsion Physics ---
+        // Mouse repulsion
         const dx = px - mousePos.x;
         const dy = py - mousePos.y;
         const distSq = dx * dx + dy * dy;
@@ -377,15 +346,13 @@ export default function ParticleCanvas({
           const force = (1.0 - dist / repulsionRadius) * repulsionStrength;
           velocities[i3] += (dx / dist) * force;
           velocities[i3 + 1] += (dy / dist) * force;
-          velocities[i3 + 2] += (Math.random() - 0.5) * force * 1.5;
+          velocities[i3 + 2] += (Math.random() - 0.5) * force * 1.4;
         }
 
-        // Apply velocity with damping
         velocities[i3] *= damping;
         velocities[i3 + 1] *= damping;
         velocities[i3 + 2] *= damping;
 
-        // Spring toward target + fly-in easing
         px += (tx - px) * easeSpeed + velocities[i3];
         py += (ty - py) * easeSpeed + velocities[i3 + 1];
         pz += (tz - pz) * easeSpeed + velocities[i3 + 2];
@@ -394,53 +361,46 @@ export default function ParticleCanvas({
         posArray[i3 + 1] = py;
         posArray[i3 + 2] = pz;
 
-        // Color interpolation
-        if (targetColor) {
-          colorArray[i3] += (targetColor[i3] - colorArray[i3]) * 0.05;
-          colorArray[i3 + 1] += (targetColor[i3 + 1] - colorArray[i3 + 1]) * 0.05;
-          colorArray[i3 + 2] += (targetColor[i3 + 2] - colorArray[i3 + 2]) * 0.05;
+        // Color transition
+        if (targetColorBuffer) {
+          colorArray[i3] += (targetColorBuffer[i3] - colorArray[i3]) * 0.06;
+          colorArray[i3 + 1] += (targetColorBuffer[i3 + 1] - colorArray[i3 + 1]) * 0.06;
+          colorArray[i3 + 2] += (targetColorBuffer[i3 + 2] - colorArray[i3 + 2]) * 0.06;
         }
 
-        const dToTarget = Math.abs(tx - px) + Math.abs(ty - py);
-        if (dToTarget > maxDistFromTarget) maxDistFromTarget = dToTarget;
+        const delta = Math.abs(tx - px) + Math.abs(ty - py);
+        if (delta > maxDelta) maxDelta = delta;
       }
 
       posAttr.needsUpdate = true;
       if (colorAttr) colorAttr.needsUpdate = true;
 
-      // Check if arrival is complete
-      if (s.isTransitioning && maxDistFromTarget < 2.5) {
-        s.isTransitioning = false;
+      if (eng.isTransitioning && maxDelta < 3.0) {
+        eng.isTransitioning = false;
         if (onAssembled) onAssembled();
       }
 
-      s.renderer.render(s.scene, s.camera);
+      eng.renderer.render(eng.scene, eng.camera);
     };
 
     animate();
 
     return () => {
       cancelAnimationFrame(animId);
-      if (stateRef.current.renderer) {
-        stateRef.current.renderer.dispose();
-      }
     };
   }, [isAutoRotating, activeShape, onAssembled]);
 
   return (
     <div className="relative w-full h-full overflow-hidden">
       {loading && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/90 z-20">
-          <div className="relative w-20 h-20 mb-4">
+        <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/85 z-20 backdrop-blur-sm pointer-events-none">
+          <div className="relative w-16 h-16 mb-3">
             <div className="absolute inset-0 rounded-full border-2 border-pink-500/20 animate-ping"></div>
             <div className="absolute inset-0 rounded-full border-t-2 border-pink-500 animate-spin"></div>
-            <div className="absolute inset-3 rounded-full border-r-2 border-amber-400 animate-spin" style={{ animationDirection: 'reverse' }}></div>
+            <div className="absolute inset-2 rounded-full border-r-2 border-amber-400 animate-spin" style={{ animationDirection: 'reverse' }}></div>
           </div>
-          <p className="font-cinzel text-lg tracking-widest text-pink-400 animate-pulse">
-            CALIBRATING 3D DOTS MATRIX...
-          </p>
-          <p className="text-xs text-gray-400 mt-2 font-mono">
-            Extracting 50,000+ points for Ashis & Kirti
+          <p className="font-cinzel text-sm tracking-widest text-pink-300 animate-pulse">
+            TRANSMUTING 3D DOTS...
           </p>
         </div>
       )}
