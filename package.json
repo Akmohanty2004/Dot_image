@@ -1,0 +1,15 @@
+{
+  "name": "ashis-kirti-3d-art",
+  "version": "1.0.0",
+  "private": true,
+  "description": "3D Particle Art Experience for Ashis & Kirti - MERN Stack + React Vite + Three.js",
+  "scripts": {
+    "client:install": "npm install --prefix client",
+    "server:install": "npm install --prefix server",
+    "install:all": "npm run client:install && npm run server:install",
+    "client": "npm run dev --prefix client",
+    "server": "npm run dev --prefix server",
+    "build": "npm run build --prefix client",
+    "start": "node server/server.js"
+  }
+}
