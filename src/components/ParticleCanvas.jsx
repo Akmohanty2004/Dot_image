@@ -288,13 +288,17 @@ const ParticleCanvas = () => {
     const container = containerRef.current;
     if (!container) return;
 
-    let width = window.innerWidth;
-    let height = window.innerHeight;
+    const getViewportSize = () => ({
+      w: container.clientWidth || window.innerWidth,
+      h: container.clientHeight || window.innerHeight
+    });
+
+    let { w: width, h: height } = getViewportSize();
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x000000);
 
-    const camera = new THREE.PerspectiveCamera(50, width / height, 1, 3000);
+    const camera = new THREE.PerspectiveCamera(50, width / Math.max(1, height), 1, 3000);
     camera.position.set(0, 0, 500);
     camera.lookAt(0, 0, 0);
 
@@ -302,9 +306,12 @@ const ParticleCanvas = () => {
       antialias: true,
       powerPreference: 'high-performance'
     });
-    renderer.setSize(width, height);
     const pixelRatio = Math.min(window.devicePixelRatio, 2);
     renderer.setPixelRatio(pixelRatio);
+    renderer.setSize(width, height, false);
+    renderer.domElement.style.display = 'block';
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
 
     while (container.firstChild) {
       container.removeChild(container.firstChild);
@@ -497,8 +504,11 @@ const ParticleCanvas = () => {
       hasMouseMoved = true;
       lastMoveTime = performance.now();
 
-      const nx = (clientX / window.innerWidth) * 2 - 1;
-      const ny = -((clientY / window.innerHeight) * 2 - 1);
+      const rect = container.getBoundingClientRect();
+      const vw = rect.width || width || window.innerWidth;
+      const vh = rect.height || height || window.innerHeight;
+      const nx = ((clientX - rect.left) / Math.max(1, vw)) * 2 - 1;
+      const ny = -(((clientY - rect.top) / Math.max(1, vh)) * 2 - 1);
 
       const vec = new THREE.Vector3(nx, ny, 0.5);
       vec.unproject(camera);
@@ -605,11 +615,13 @@ const ParticleCanvas = () => {
     document.addEventListener('mouseleave', handleMouseLeave);
 
     const handleResize = () => {
-      width = window.innerWidth;
-      height = window.innerHeight;
+      const next = getViewportSize();
+      if (!next.w || !next.h) return;
+      width = next.w;
+      height = next.h;
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
-      renderer.setSize(width, height);
+      renderer.setSize(width, height, false);
 
       const nextPreset = selectPresetForViewport(width, height);
       if (nextPreset.key !== activePreset.key) {
@@ -633,7 +645,11 @@ const ParticleCanvas = () => {
       }
     };
 
+    const resizeObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(handleResize) : null;
+    if (resizeObserver) resizeObserver.observe(container);
     window.addEventListener('resize', handleResize);
+    window.addEventListener('orientationchange', handleResize);
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', handleResize);
 
     // 4. Animation Loop
     let animId;
@@ -853,6 +869,9 @@ const ParticleCanvas = () => {
       window.removeEventListener('click', handleClick);
       document.removeEventListener('mouseleave', handleMouseLeave);
       window.removeEventListener('resize', handleResize);
+      window.removeEventListener('orientationchange', handleResize);
+      if (window.visualViewport) window.visualViewport.removeEventListener('resize', handleResize);
+      if (resizeObserver) resizeObserver.disconnect();
       disposeMeshes();
       renderer.dispose();
     };

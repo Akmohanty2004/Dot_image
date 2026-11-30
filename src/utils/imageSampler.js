@@ -137,23 +137,22 @@ export const computeWorldMetrics = (viewWidth, viewHeight, preset) => {
   let offsetX = 0;
 
   if (preset.key === 'landscape') {
-    // Always fill 100% vertical height (zero top/bottom space)
-    worldH = frustumH * 1.015;
     if (screenAspect >= imgAspect) {
-      worldW = worldH * imgAspect;
-      // Anchor left edge flush to the left border so no vertical cut-off line appears on wide windows
-      const gap = (frustumW - worldW) * 0.5;
-      offsetX = -Math.min(gap + 1.5, frustumW * 0.09);
+      // Wide / full desktop windows: fill 100% width and height edge-to-edge (zero right/top/bottom gaps)
+      worldW = frustumW * 1.015;
+      worldH = Math.max(frustumH * 1.015, Math.min(worldW / imgAspect, frustumH * 1.18));
     } else {
-      worldW = Math.max(frustumW * 1.01, Math.min(worldH * imgAspect, frustumW * 1.15));
+      worldH = frustumH * 1.015;
+      worldW = Math.max(frustumW * 1.015, Math.min(worldH * imgAspect, frustumW * 1.15));
     }
   } else {
-    // Portrait / mobile: ALWAYS fill 100% height AND full mobile width
-    worldH = frustumH * 1.015;
     if (screenAspect >= imgAspect) {
-      worldW = worldH * imgAspect;
+      // Wider responsive / mobile toolbars / tablets: fill 100% width and height with zero side bars
+      worldW = frustumW * 1.015;
+      worldH = Math.max(frustumH * 1.015, Math.min(worldW / imgAspect, frustumH * 1.14));
     } else {
-      worldW = Math.max(frustumW * 1.008, Math.min(worldH * imgAspect, frustumW * 1.06));
+      worldH = frustumH * 1.015;
+      worldW = Math.max(frustumW * 1.015, Math.min(worldH * imgAspect, frustumW * 1.14));
     }
   }
 
